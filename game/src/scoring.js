@@ -38,8 +38,9 @@ export function comboBonus(state) {
 
 // The JACKPOT: a flat 250,000 on the VOLCANO ramp, collected during
 // ERUPTION multiball while the multiplier ladder sits at x5. Flat, not
-// times the multiplier — the staged score story (512,000 + 250,000 +
-// 50,900 = 812,900) is the code's own arithmetic, so the two agree.
+// times the multiplier — the staged score story (512,000 + BONUS 194,000
+// + JACKPOT 250,000 = 956,000) is the code's own arithmetic, so the two
+// agree: the proof bonus lands at ball 2's end, ball 3 starts at 706,000.
 export function collectJackpot(state) {
   const value = JACKPOT_BASE;
   state.score += value;

@@ -49,6 +49,28 @@ export const EMBER_VENTS = [
 ];
 export const POP_BUMPER_VALUE = 150;
 
+// --- the EMBER WHEEL spinner and the EMBER SPARK mini-bumpers: the
+// mid-table density the cover was missing. The band y 700-860, between
+// the CINDER bank and the slingshots, was a large dark stretch of empty
+// basalt; the wheel, the two sparks and the lit lane guides below fill it
+// with aimed shots. All three are real physics, not decoration: the
+// wheel is a rotating capsule the ball strikes, the sparks are circle
+// bumpers that kick and pay, the guides are drawn from this geometry.
+export const SPINNER = { x: 450, y: 770, halfLen: 30, value: 500 };
+export const SPINNER_VALUE = 500;
+export const EMBER_SPARKS = [
+  { id: 0, x: 185, y: 790, r: 26, label: 'SPARK 1' },
+  { id: 1, x: 715, y: 790, r: 26, label: 'SPARK 2' },
+];
+export const SPARK_VALUE = 100;
+
+// Lit lane guides: glowing chevron lanes from the drop bank down toward
+// the slingshots, so the mid-table reads as aimed shots, not empty basalt.
+export const LANE_GUIDES = [
+  { x: 250, y0: 712, y1: 848, label: 'EMBER LANE' },
+  { x: 650, y0: 712, y1: 848, label: 'EMBER LANE' },
+];
+
 // --- drop-target bank: C-I-N-D-E-R, a basalt shelf with ember letters ---
 export const CINDER_BANK = {
   letters: 'CINDER',

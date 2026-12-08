@@ -13,7 +13,7 @@ import { updateBumpers, decayBumperFlash } from './bumpers.js';
 import { tryEnterRamps, updateRampRide, scoreRampRide } from './ramps.js';
 import { VOLCANO_RAMP } from './table.js';
 import { hitDropTarget, scoreDropTarget, updateRollovers } from './targets.js';
-import { collectJackpot, decayPopups, award } from './scoring.js';
+import { collectJackpot, decayPopups, award, ORBIT_VALUE } from './scoring.js';
 import { addLock, multiballBallDrained } from './modes.js';
 import { armBallSave, decayBallSave, tryBallSave, nudge, BALL_SAVE_MS, BALL_SAVE_AFTER_LAUNCH_MS } from './ballSave.js';
 import { buildBonus, applyBonus, endGame } from './bonus.js';
@@ -21,6 +21,7 @@ import { render } from './render.js';
 import { createInput, bindInput, bindPointer } from './input.js';
 import { updatePlunger, launchPlunger, plungerRest } from './plunger.js';
 import { SKILL_SHOT_VALUE } from './state.js';
+import { createSpinner, updateSpinner, hitSpinner } from './spinner.js';
 import { stagedShot } from './shots.js';
 import { flipperSound, bumperSound, rampSound, lockSound, jackpotSound, drainSound, targetSound, ensureAudio, setMuted } from './audio.js';
 
@@ -67,12 +68,13 @@ function startLiveGame() {
     createFlipper(FLIPPER_LEFT.pivot, FLIPPER_LEFT.rest, FLIPPER_LEFT.up, 'left'),
     createFlipper(FLIPPER_RIGHT.pivot, FLIPPER_RIGHT.rest, FLIPPER_RIGHT.up, 'right'),
   ];
+  const spinner = createSpinner();
   const sim = { accumulator: 0 };
   const input = createInput();
   let muted = false;
   let lastMs = performance.now();
 
-  const game = { state, balls, flippers };
+  const game = { state, balls, flippers, spinner };
   window.__cinderfall = game;
 
   function launchBall() {
@@ -113,8 +115,16 @@ function startLiveGame() {
         rampSound();
       }
     } else {
-      scoreRampRide(state, ramp);
-      rampSound();
+      if (ramp.name === 'ORBIT') {
+        // The full orbit: pay the orbit value and count it — but never
+        // light the LAVA-FLOW insert for a ride that was not a lava ride.
+        state.counts.orbits++;
+        award(state, ORBIT_VALUE, ramp.exit.x, ramp.exit.y);
+        rampSound();
+      } else {
+        scoreRampRide(state, ramp);
+        rampSound();
+      }
     }
   }
 
@@ -173,16 +183,35 @@ function startLiveGame() {
         continue;
       }
       // Orbit: a hard launch up the lane rides the top arch around.
-      if (ball.x > 812 && ball.y < 240 && ball.vy < -1500) {
+      // The threshold is -1,200, not -1,500: a full-charge launch arrives
+      // at the lane top at about -1,430 px/s (gravity + drag over 910 px),
+      // so -1,500 could never fire and every launch drained instead.
+      if (ball.x > 812 && ball.y < 240 && ball.vy < -1200) {
         ball.onRamp = { name: 'ORBIT', value: 5000, path: ORBIT_PATH, exit: { x: 90, y: 480, vx: 180, vy: 320 } };
         ball.rampT = 0;
         ball.rampFrom = { x: ball.x, y: ball.y };
+        ball.inLane = false;
         continue;
       }
       stepBall(ball, dt);
+      // The launch lane: a ball that falls back down the lane returns to
+      // the plunger for another try — a weak plunge never drains and never
+      // spends the ball save. The ball leaves the lane only over the top
+      // (orbit) or by drifting left onto the table.
+      if (ball.inLane) {
+        if (ball.x < 812) {
+          ball.inLane = false;
+        } else if (ball.vy > 0 && ball.y > 1000) {
+          resetBall(ball, PLUNGER_LANE.ballX, PLUNGER_LANE.restY);
+          ball.inPlunger = true;
+          ball.inLane = false;
+          continue;
+        }
+      }
       for (const f of flippers) collideFlipper(ball, f);
       const vent = updateBumpers(state, [ball]);
       if (vent) bumperSound();
+      if (hitSpinner(state, spinner, [ball], state.timeMs)) bumperSound();
       const ti = hitDropTarget(state, ball);
       if (ti !== -1) { scoreDropTarget(state, ti); targetSound(); }
       updateRollovers(state, [ball]);
@@ -210,6 +239,7 @@ function startLiveGame() {
     state.timeMs += dtMs;
     updateFlipper(flippers[0], dtMs);
     updateFlipper(flippers[1], dtMs);
+    updateSpinner(spinner, dtMs);
     updatePlunger(state, dtMs);
     decayBumperFlash(state, dtMs);
     decayPopups(state, dtMs);
@@ -241,6 +271,8 @@ function startLiveGame() {
       if (!down && state.phase === PHASES.GAME_OVER) {
         // Restart the run.
         Object.assign(state, createGameState());
+        spinner.spins = 0;
+        spinner.angle = 0.6;
         balls.length = 0;
         const nb = createBall(PLUNGER_LANE.ballX, PLUNGER_LANE.restY);
         nb.inPlunger = true;

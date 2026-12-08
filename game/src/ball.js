@@ -16,6 +16,7 @@ export function createBall(x, y) {
     rampT: 0,          // 0..1 progress along the ramp path
     rampFrom: null,    // path point where the ride started
     inPlunger: false,  // ball sits in the launch lane
+    inLane: false,     // ball is travelling up/down the launch lane
     alive: true,
     spawnMs: 0,
   };
@@ -27,6 +28,7 @@ export function resetBall(ball, x, y) {
   ball.onRamp = null;
   ball.rampT = 0;
   ball.inPlunger = false;
+  ball.inLane = false;
   ball.alive = true;
 }
 

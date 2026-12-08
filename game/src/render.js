@@ -6,9 +6,11 @@
 // weight; a bare flat circle does not.
 
 import {
-  TABLE_W, TABLE_H, VOLCANO_RAMP, LAVA_FLOW_RAMP, EMBER_VENTS, CINDER_BANK,
+  TABLE_W, TABLE_H, VOLCANO_RAMP, LAVA_FLOW_RAMP, EMBER_VENTS, EMBER_SPARKS,
+  SPINNER, LANE_GUIDES, CINDER_BANK,
   ROLLOVERS, SLINGSHOTS, FLIPPER_LEN, FLIPPER_R, PLUNGER_LANE, BALL_R, cinderPlateX,
 } from './table.js';
+import { spinnerEndpoints } from './spinner.js';
 import { formatScore } from './scoring.js';
 import { chaseText } from './bonus.js';
 import { missionCount, MISSION_NAMES } from './state.js';
@@ -33,12 +35,31 @@ function drawBackground(ctx) {
     [[90, 420], [140, 560], [110, 700], [160, 860]],
     [[760, 430], [720, 580], [770, 720], [730, 880]],
     [[420, 700], [380, 820], [430, 940]],
+    // Mid-table veins: the band between the CINDER bank and the slingshots
+    // was bare basalt — the cracks run through it now, so no stretch of
+    // the table reads as empty.
+    [[300, 700], [330, 770], [300, 840]],
+    [[600, 700], [570, 770], [600, 840]],
+    [[450, 700], [450, 740]],
   ];
   for (const v of veins) {
     ctx.beginPath();
     ctx.moveTo(v[0][0], v[0][1]);
     for (let i = 1; i < v.length; i++) ctx.lineTo(v[i][0], v[i][1]);
     ctx.stroke();
+  }
+  // Ember motes: small glowing dots scattered through the mid-table, the
+  // cheapest density there is — the dark band now glitters instead of
+  // sitting flat. Fixed positions, no randomness, so re-captures agree.
+  const motes = [
+    [140, 730], [220, 830], [330, 720], [560, 830], [680, 730], [770, 830],
+    [110, 560], [790, 560], [380, 900], [520, 900], [250, 940], [650, 940],
+  ];
+  for (const m of motes) {
+    ctx.fillStyle = 'rgba(255, 150, 60, 0.55)';
+    ctx.beginPath();
+    ctx.arc(m[0], m[1], 3, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -253,6 +274,119 @@ function drawSlingshots(ctx) {
   }
 }
 
+// Lit lane guides: glowing chevron lanes from the drop bank down toward
+// the slingshots — the mid-table's empty band now reads as aimed shots.
+function drawLaneGuides(ctx) {
+  for (const g of LANE_GUIDES) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 122, 26, 0.5)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.moveTo(g.x - 14, g.y0);
+    ctx.lineTo(g.x - 14, g.y1);
+    ctx.moveTo(g.x + 14, g.y0);
+    ctx.lineTo(g.x + 14, g.y1);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#ffb347';
+    for (let y = g.y0 + 26; y < g.y1 - 10; y += 34) {
+      ctx.beginPath();
+      ctx.moveTo(g.x, y + 8);
+      ctx.lineTo(g.x - 7, y - 6);
+      ctx.lineTo(g.x + 7, y - 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#c98a4a';
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(g.label, g.x, g.y0 - 8);
+    ctx.restore();
+  }
+}
+
+// The EMBER SPARK mini-bumpers: smaller vents, same flash-and-pay language.
+function drawSparks(ctx, state) {
+  for (const s of EMBER_SPARKS) {
+    const flashing = state.flashes.spark === s.id && state.flashes.sparkT > 0;
+    ctx.save();
+    if (flashing) {
+      ctx.strokeStyle = '#ffd76a';
+      ctx.lineWidth = 5;
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r + 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    const g = ctx.createRadialGradient(s.x - 6, s.y - 7, 3, s.x, s.y, s.r);
+    g.addColorStop(0, '#ffe9a8');
+    g.addColorStop(0.5, '#ff7a1a');
+    g.addColorStop(1, '#8a2a00');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffd76a';
+    ctx.stroke();
+    ctx.fillStyle = '#fff3d6';
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('100', s.x, s.y + 4);
+    ctx.restore();
+  }
+}
+
+// The EMBER WHEEL spinner: a rotating bar with glowing tips on a hub,
+// drawn from the same angle the physics collides against.
+function drawSpinner(ctx, spinner) {
+  if (!spinner) return;
+  const e = spinnerEndpoints(spinner);
+  ctx.save();
+  // The wheel's glow ring on the floor: a forge ring under the bar.
+  ctx.strokeStyle = 'rgba(255, 122, 26, 0.45)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(SPINNER.x, SPINNER.y, 46, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = '#ffd76a';
+  ctx.lineWidth = 9;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(e.ax, e.ay);
+  ctx.lineTo(e.bx, e.by);
+  ctx.stroke();
+  ctx.strokeStyle = '#ff7a1a';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(e.ax, e.ay);
+  ctx.lineTo(e.bx, e.by);
+  ctx.stroke();
+  for (const p of [[e.ax, e.ay], [e.bx, e.by]]) {
+    ctx.fillStyle = '#fff3d6';
+    ctx.beginPath();
+    ctx.arc(p[0], p[1], 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#ffe9a8';
+  ctx.beginPath();
+  ctx.arc(SPINNER.x, SPINNER.y, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#7a2a00';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#ffb347';
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('EMBER WHEEL', SPINNER.x, SPINNER.y + 62);
+  ctx.fillStyle = '#c98a4a';
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.fillText('SPIN 500', SPINNER.x, SPINNER.y + 78);
+  ctx.restore();
+}
+
 function drawFlippers(ctx, flippers) {
   for (const f of flippers) {
     const tipX = f.pivot.x + Math.cos(f.angle) * FLIPPER_LEN;
@@ -331,7 +465,10 @@ function drawDrainAndApron(ctx, state) {
   ctx.fillText('CINDERFALL', 200, 1245);
   ctx.fillStyle = '#c98a4a';
   ctx.font = 'bold 13px system-ui, sans-serif';
-  ctx.fillText('Z / ← LEFT  •  / / → RIGHT  •  SPACE LAUNCH  •  N NUDGE', 450, 1268);
+  // Controls split around the drain trough (x 400-500): one line across
+  // it reads through the drain outline. Two halves, neither crossing it.
+  ctx.fillText('Z / ← LEFT  •  / / → RIGHT', 290, 1268);
+  ctx.fillText('SPACE LAUNCH  •  N NUDGE', 610, 1268);
   ctx.fillText('THE EMBER TABLE', 700, 1245);
   ctx.restore();
 }
@@ -467,6 +604,7 @@ export function drawProofPanel(ctx, state, bonus) {
     ['BUMPER HITS', c.bumpers, 'x 150'],
     ['TARGETS DOWN', c.targets, 'x 5,000'],
     ['SKILL SHOTS', c.skillShots, 'x 25,000'],
+    ['SPINNER SPINS', c.spins, 'x 500'],
   ];
   rows.forEach((r, i) => {
     const y = 475 + i * 30;
@@ -508,9 +646,17 @@ export function drawProofPanel(ctx, state, bonus) {
   ctx.textAlign = 'right';
   ctx.fillText(bonus.total.toLocaleString('en-US'), 790, ySub + 66);
   ctx.textAlign = 'left';
+  // The bonus is pending, not counted yet: it lands when the ball ends,
+  // so the next ball starts at score + bonus. The eruption shot must
+  // show that number — 512,000 + 194,000 + 250,000 = 956,000.
+  ctx.fillStyle = '#7dd7ff';
+  ctx.font = 'bold 18px system-ui, sans-serif';
+  ctx.fillText(`BALL 3 STARTS AT ${formatScore(state.score + bonus.total)} — BONUS COUNTS AT BALL END`, 110, ySub + 94);
 
   // High-score table: the score still chasing the entry above it.
-  const yH = ySub + 88;
+  // Five rows, because endGame keeps the top five — a sixth row would
+  // be a row the game itself never keeps.
+  const yH = ySub + 118;
   ctx.fillStyle = '#ffb347';
   ctx.font = 'bold 16px system-ui, sans-serif';
   ctx.fillText('HIGH SCORES', 110, yH);
@@ -519,7 +665,7 @@ export function drawProofPanel(ctx, state, bonus) {
     const isYou = h.score === state.score;
     ctx.fillStyle = isYou ? '#ffd76a' : '#fff3d6';
     ctx.font = `bold 16px system-ui, sans-serif`;
-    ctx.fillText(`${i + 1}. ${h.name}${isYou ? '  (YOU)' : ''}`, 110, y);
+    ctx.fillText(`${i + 1}. ${h.name}${isYou ? '  (THIS RUN)' : ''}`, 110, y);
     ctx.textAlign = 'right';
     ctx.fillText(h.score.toLocaleString('en-US'), 790, y);
     ctx.textAlign = 'left';
@@ -552,14 +698,17 @@ function drawAimGuide(ctx, state) {
   ctx.restore();
 }
 
-// The bonus countdown strip: "BONUS 12,500 x 3" under the score.
+// The bonus countdown strip: "BONUS 48,500 x 4 = 194,000 — COUNTED" under
+// the score. The strip only shows when a staged shot sets it, and the
+// note (when present) says whether the bonus has landed yet.
 function drawBonusStrip(ctx, state) {
   if (!state.showBonusStrip || !state.bonus) return;
   ctx.save();
   ctx.textAlign = 'left';
   ctx.fillStyle = '#7dd7ff';
   ctx.font = 'bold 16px system-ui, sans-serif';
-  ctx.fillText(`BONUS ${state.bonus.base.toLocaleString('en-US')} x ${state.bonus.multiplier} = ${state.bonus.total.toLocaleString('en-US')}`, 24, 86);
+  const note = state.bonus.note ? ` — ${state.bonus.note}` : '';
+  ctx.fillText(`BONUS ${state.bonus.base.toLocaleString('en-US')} x ${state.bonus.multiplier} = ${state.bonus.total.toLocaleString('en-US')}${note}`, 24, 86);
   ctx.restore();
 }
 
@@ -576,6 +725,9 @@ export function render(ctx, game) {
   drawRollovers(ctx, state);
   drawBumpers(ctx, state);
   drawDropBank(ctx, state);
+  drawLaneGuides(ctx);
+  drawSparks(ctx, state);
+  drawSpinner(ctx, game.spinner);
   drawSlingshots(ctx);
   drawPlunger(ctx, state);
   drawDrainAndApron(ctx, state);
